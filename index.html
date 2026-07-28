@@ -94,6 +94,26 @@
       transform: translateX(-50%);
     }
 
+    .envelope-btn.is-opening {
+      pointer-events: none;
+      animation: envelopePulse 0.9s ease-in-out infinite;
+    }
+
+    .envelope-btn.is-opening .envelope__flap {
+      animation: flapPeek 1.2s ease-in-out infinite;
+      transform-origin: top center;
+    }
+
+    @keyframes envelopePulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+    }
+
+    @keyframes flapPeek {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+
     .seal-screen__hint {
       position: absolute;
       bottom: 2.4rem;
@@ -872,13 +892,57 @@
     (function () {
       var openBtn = document.getElementById("openInvite");
       var invite = document.getElementById("invite");
+      var hint = document.querySelector(".seal-screen__hint");
+      var opened = false;
+
+      function easeInOut(t) {
+        return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      }
+
+      function scrollDownOver(durationMs) {
+        var startY = window.scrollY || window.pageYOffset || 0;
+        var endY = Math.max(
+          0,
+          document.documentElement.scrollHeight - window.innerHeight
+        );
+        if (endY <= startY + 8) return;
+
+        var startTime = null;
+
+        function step(now) {
+          if (startTime === null) startTime = now;
+          var progress = Math.min(1, (now - startTime) / durationMs);
+          var y = startY + (endY - startY) * easeInOut(progress);
+          window.scrollTo(0, y);
+          if (progress < 1) {
+            window.requestAnimationFrame(step);
+          }
+        }
+
+        window.requestAnimationFrame(step);
+      }
 
       openBtn.addEventListener("click", function () {
-        document.body.classList.add("is-open");
-        invite.setAttribute("aria-hidden", "false");
+        if (opened) return;
+        opened = true;
+
+        openBtn.classList.add("is-opening");
+        openBtn.setAttribute("aria-busy", "true");
+        if (hint) {
+          hint.innerHTML = "Բացվում է…<small>Opening…</small>";
+          hint.style.animation = "none";
+          hint.style.opacity = "1";
+        }
+
         window.setTimeout(function () {
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }, 50);
+          document.body.classList.add("is-open");
+          invite.setAttribute("aria-hidden", "false");
+          openBtn.classList.remove("is-opening");
+
+          window.setTimeout(function () {
+            scrollDownOver(5000);
+          }, 400);
+        }, 2000);
       });
     })();
   </script>
