@@ -803,7 +803,7 @@
           <div class="open-mail__flap"></div>
         </div>
 
-        <div class="avatar-wrap">
+        <div class="avatar-wrap" id="section-photo">
           <span class="petal" aria-hidden="true"></span>
           <span class="petal" aria-hidden="true"></span>
           <span class="petal" aria-hidden="true"></span>
@@ -818,7 +818,7 @@
           />
         </div>
 
-        <article class="names-card">
+        <article class="names-card" id="section-names">
           <div class="monogram" aria-hidden="true">
             <span class="monogram__text">Ա&nbsp;&amp;&nbsp;Ծ</span>
           </div>
@@ -844,7 +844,7 @@
           <p class="invite-line-en">joyfully request the honour of your presence at their wedding ceremony and celebration</p>
         </article>
 
-        <section class="details-card" aria-label="Հարսանեկան մանրամասներ">
+        <section class="details-card" id="section-details" aria-label="Հարսանեկան մանրամասներ">
           <p class="details-card__day">Ուրբաթ</p>
           <p class="details-card__day-en">Friday</p>
           <p class="details-card__date">28 <span>·</span> 08 <span>·</span> 2026</p>
@@ -894,16 +894,10 @@
         return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       }
 
-      function pageBottom() {
-        var doc = document.documentElement;
-        var body = document.body;
-        var height = Math.max(
-          doc.scrollHeight,
-          body.scrollHeight,
-          doc.offsetHeight,
-          body.offsetHeight
-        );
-        return Math.max(0, height - window.innerHeight);
+      function wait(ms) {
+        return new Promise(function (resolve) {
+          window.setTimeout(resolve, ms);
+        });
       }
 
       function waitForInviteImages() {
@@ -923,41 +917,77 @@
         );
       }
 
-      function scrollDownOver(durationMs) {
-        var startY = window.scrollY || window.pageYOffset || 0;
-        var endY = pageBottom();
-        if (endY <= startY + 8) {
-          // Content may still be settling — try once more shortly.
-          window.setTimeout(function () {
-            endY = pageBottom();
-            if (endY > startY + 8) {
-              runScroll(startY, endY, durationMs);
-            }
-          }, 300);
-          return;
-        }
-        runScroll(startY, endY, durationMs);
+      function targetYFor(el) {
+        if (!el) return 0;
+        var rect = el.getBoundingClientRect();
+        var current = window.scrollY || window.pageYOffset || 0;
+        var raw = current + rect.top - 16;
+        var max =
+          Math.max(
+            document.documentElement.scrollHeight,
+            document.body.scrollHeight
+          ) - window.innerHeight;
+        return Math.max(0, Math.min(raw, Math.max(0, max)));
       }
 
-      function runScroll(startY, initialEndY, durationMs) {
-        var startTime = null;
-        var endY = initialEndY;
-
-        function step(now) {
-          if (startTime === null) startTime = now;
-          // Keep chasing the real bottom while images/layout settle.
-          endY = Math.max(endY, pageBottom());
-          var progress = Math.min(1, (now - startTime) / durationMs);
-          var y = startY + (endY - startY) * easeInOut(progress);
-          window.scrollTo(0, y);
-          if (progress < 1) {
-            window.requestAnimationFrame(step);
-          } else {
-            window.scrollTo(0, pageBottom());
+      function scrollToY(endY, durationMs) {
+        return new Promise(function (resolve) {
+          var startY = window.scrollY || window.pageYOffset || 0;
+          if (Math.abs(endY - startY) < 4) {
+            window.scrollTo(0, endY);
+            resolve();
+            return;
           }
-        }
 
-        window.requestAnimationFrame(step);
+          var startTime = null;
+
+          function step(now) {
+            if (startTime === null) startTime = now;
+            var progress = Math.min(1, (now - startTime) / durationMs);
+            var y = startY + (endY - startY) * easeInOut(progress);
+            window.scrollTo(0, y);
+            if (progress < 1) {
+              window.requestAnimationFrame(step);
+            } else {
+              window.scrollTo(0, endY);
+              resolve();
+            }
+          }
+
+          window.requestAnimationFrame(step);
+        });
+      }
+
+      function scrollToSection(el, durationMs) {
+        return scrollToY(targetYFor(el), durationMs);
+      }
+
+      async function runStoryScroll() {
+        var photo = document.getElementById("section-photo");
+        var names = document.getElementById("section-names");
+        var details = document.getElementById("section-details");
+
+        // 1) Show the couple image first
+        await scrollToSection(photo, 700);
+        await wait(1800);
+
+        // 2) Then scroll to the names card
+        await scrollToSection(names, 1800);
+        await wait(1600);
+
+        // 3) Then scroll to the date / venues section (end)
+        await scrollToSection(details, 1800);
+        await wait(400);
+        await scrollToY(
+          Math.max(
+            0,
+            Math.max(
+              document.documentElement.scrollHeight,
+              document.body.scrollHeight
+            ) - window.innerHeight
+          ),
+          900
+        );
       }
 
       openBtn.addEventListener("click", function () {
@@ -979,9 +1009,9 @@
           window.scrollTo(0, 0);
 
           waitForInviteImages().then(function () {
-            window.setTimeout(function () {
-              scrollDownOver(5000);
-            }, 350);
+            return wait(300);
+          }).then(function () {
+            return runStoryScroll();
           });
         }, 2000);
       });
